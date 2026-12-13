@@ -1,6 +1,6 @@
 // Synthetic integration only. Never points at the user's daily DSH_HOME.
-import { mkdir, cp, writeFile, readFile, access } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
+import { mkdir, cp, writeFile, access } from 'node:fs/promises';
+import { sandboxWeb } from '../../scripts/sandbox-web.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import path from 'node:path';
@@ -79,30 +79,28 @@ await writeFile(path.join(profile, 'package.json'), JSON.stringify({ name: 'rete
 await writeFile(path.join(profile, 'cordis.yml'), '[]\n');
 await writeFile(path.join(profile, 'cordis.patch.yml'), '[]\n');
 
-let child, log;
+let child, web;
 async function start() {
-  log = createWriteStream(path.join(home, 'host.log'), { flags: 'a' });
   child = spawn(path.join(hostRoot, 'DeepSeek Harness.exe'), ['--expose-internals', path.join(hostRoot, 'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js'), 'web', '--port', '19422', '--no-open'], {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: home }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
+  web = sandboxWeb(child, base);
   for (let i = 0; i < 120; i++) {
-    if (child.exitCode !== null) throw Error('Host exited: ' + await readFile(path.join(home, 'host.log'), 'utf8'));
+    if (child.exitCode !== null) throw Error('Host exited: ' + web.diagnostics);
     try { await snapshot(); const list = await archive('list'); if (list.items) return; } catch {}
     await new Promise(r => setTimeout(r, 250));
   }
-  throw Error('Host startup timed out: ' + await readFile(path.join(home, 'host.log'), 'utf8'));
+  throw Error('Host startup timed out: ' + web.diagnostics);
 }
 async function stop() {
   if (child && child.exitCode === null) { const exited = once(child, 'exit'); child.kill(); await exited; }
-  log?.end();
 }
 async function snapshot() {
-  const res = await fetch(base + '/api/dsh-usage-stats-local/snapshot', { headers: { 'x-dsh-usage-stats': '1' }, signal: AbortSignal.timeout(3000) });
+  const res = await web.request('/api/dsh-usage-stats-local/snapshot', { headers: { 'x-dsh-usage-stats': '1' }, signal: AbortSignal.timeout(3000) });
   assert.equal(res.status, 200); const value = await res.json(); assert.equal(value.ok, true); return value;
 }
 async function archive(action, body) {
-  const res = await fetch(base + '/api/dsh-archive-manager-local/' + action, { method: body ? 'POST' : 'GET',
+  const res = await web.request('/api/dsh-archive-manager-local/' + action, { method: body ? 'POST' : 'GET',
     headers: { 'x-dsh-archive-manager': '1', 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000) });
   const data = await res.json(); assert.equal(res.status, 200, JSON.stringify(data)); return data;
 }
@@ -122,7 +120,7 @@ try {
   // Wait for the seed's independent plugin startup to finish.
   for (let i = 0; i < 40 && (await snapshot()).summary.totalTokens !== 100; i++) await new Promise(r => setTimeout(r, 100));
   const before = await snapshot(); assert.equal(before.summary.totalTokens, 100, JSON.stringify(before));
-  const seedResult = await fetch(base + '/retention-qa-seed-b'); assert.equal(seedResult.status, 200, await seedResult.text());
+  const seedResult = await web.request('/retention-qa-seed-b'); assert.equal(seedResult.status, 200, await seedResult.text());
   await purge('retention-qa-b'); // no statistics request between creation and purge
   await purge('retention-qa-a');
   const deleted = await snapshot(); assert.equal(deleted.summary.totalTokens, 350); assert.equal(deleted.coverage.retainedSessions, 2);
@@ -136,20 +134,20 @@ try {
   assert.deepEqual(restarted.summary, deleted.summary); assert.deepEqual(restarted.days, deleted.days);
   assert.equal(restarted.coverage.retainedSessions, 2);
   assert.deepEqual((await snapshot()).summary, restarted.summary);
-  const older = await fetch(base + '/retention-qa-old-b'); assert.equal(older.status, 200, await older.text());
+  const older = await web.request('/retention-qa-old-b'); assert.equal(older.status, 200, await older.text());
   const restoredOld = await snapshot();
   assert.equal(restoredOld.coverage.retainedSessions, 1);
   assert.equal(restoredOld.coverage.conflictingSessions, 0);
   assert.deepEqual(restoredOld.days, restarted.days);
   await purge('retention-qa-b');
   assert.deepEqual((await snapshot()).days, restarted.days);
-  const seedC = await fetch(base + '/retention-qa-seed-c'); assert.equal(seedC.status, 200, await seedC.text());
+  const seedC = await web.request('/retention-qa-seed-c'); assert.equal(seedC.status, 200, await seedC.text());
   assert.equal((await snapshot()).summary.totalTokens, 460);
-  const orphanC = await fetch(base + '/retention-qa-orphan-c'); assert.equal(orphanC.status, 200, await orphanC.text());
+  const orphanC = await web.request('/retention-qa-orphan-c'); assert.equal(orphanC.status, 200, await orphanC.text());
   assert.equal((await snapshot()).summary.totalTokens, 460);
   await purge('retention-qa-c');
   assert.equal((await snapshot()).summary.totalTokens, 600);
-  const diverged = await fetch(base + '/retention-qa-diverged-b'); assert.equal(diverged.status, 200, await diverged.text());
+  const diverged = await web.request('/retention-qa-diverged-b'); assert.equal(diverged.status, 200, await diverged.text());
   const conflicted = await snapshot();
   assert.equal(conflicted.summary.totalTokens, 600);
   assert.equal(conflicted.coverage.conflictingSessions, 1);

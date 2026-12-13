@@ -21,6 +21,99 @@ function fixture(count=26){
  return {ids,stored,events,removed,registry,query,table,options,manager:createManager(options),advance:()=>{time+=300001;}};
 }
 const confirm=(manager,batch)=>manager.commit(batch.token,true);
+function videoFixture(){
+ const f=fixture(3);
+ const plan={key:'job-1',sessionIds:['worker','reviewer'],tasks:[{name:'测试工单',remove:['work','review'],keep:['delivery/成片.mp4']}]};
+ const calls=[];
+ let planKey=plan.key,blocked=false,finishFailures=0,frozen=false,finished=false;
+ const participant={
+  async prepare(id){if(id==='s0'&&!finished)return {...plan,key:planKey};},
+  async begin(id,p){assert.equal(id,'s0');assert.equal(p.key,planKey);frozen=true;calls.push('begin');},
+  async finish(id,p){assert.equal(id,'s0');assert.equal(p.key,planKey);assert(frozen);calls.push('finish');if(finishFailures-->0)throw Error('视频文件占用');finished=true;},
+ };
+ const children=id=>id==='worker'&&!f.removed.includes('camera')?['camera']:[];
+ const inspect=f.options.purger.inspect;
+ f.options.purger.children=async id=>children(id);
+ f.options.purger.inspect=async id=>({...await inspect(id),children:children(id),parentSession:id==='camera'?'worker':undefined});
+ f.options.videoDeletion=()=>blocked?undefined:participant;
+ const purge=f.options.purger.purge;
+ f.options.purger.purge=async(w,hooks)=>{calls.push('delete '+w.id);await purge(w,hooks);};
+ return {...f,calls,plan,manager:createManager(f.options),frozen:()=>frozen,disable:()=>{blocked=true;},enable:()=>{blocked=false;},
+  failFinish:()=>{finishFailures=1;},changeScope:()=>{planKey='job-2';},participant};
+}
+test('direct owner deletion confirms video deliveries and releases active roles after freezing',async()=>{
+ const f=videoFixture(); f.registry.archivedSessionIds=[];
+ f.plan.labels=[{id:'s0',title:'视频制作'},{id:'worker',title:'电网研究'},{id:'camera',title:'unrelated label'}];
+ f.options.checkRelease=async id=>{if(id==='worker'&&!f.frozen())throw new PurgeRefusal('still working');};
+ f.options.activity=async id=>id==='worker'&&!f.frozen()?['rendering']:[];
+ const manager=createManager(f.options),batch=await manager.prepare({scope:'direct',ids:['s0']});
+ assert.deepEqual(batch.items.map(row=>row.id),['camera','worker','reviewer','s0']);
+ assert.equal(batch.items.find(row=>row.id==='s0').title,'视频制作');
+ assert.equal(batch.items.find(row=>row.id==='worker').title,'电网研究');
+ assert.notEqual(batch.items.find(row=>row.id==='camera').title,'unrelated label');
+ assert.deepEqual(batch.videoTasks,[{...f.plan.tasks[0],owner:'s0'}]);
+ assert.deepEqual(f.calls,[]);
+ await assert.rejects(manager.commit(batch.token,false));
+ assert.deepEqual(f.calls,[]);
+ assert.deepEqual((await confirm(manager,batch)).deleted,['camera','worker','reviewer','s0']);
+ assert.deepEqual(f.calls,['begin','delete camera','delete worker','delete reviewer','finish','delete s0']);
+});
+test('batch archive deletion covers the same producer tree once; regular sessions stay independent',async()=>{
+ const f=videoFixture();f.ids.push('worker'); f.registry.archivedSessionIds.push('worker');
+ const p=await f.manager.prepare({ids:['worker','s0','s1']});
+ assert.deepEqual(p.items.map(i=>i.id),['camera','worker','reviewer','s0','s1']);
+ assert.deepEqual((await confirm(f.manager,p)).failed,[]);
+ assert.equal(f.calls.filter(op=>op==='finish').length,1);
+ const unrelated=await f.manager.prepare({ids:['s2']});
+ assert.deepEqual(unrelated.videoTasks,[]);
+ await confirm(f.manager,unrelated);
+ assert.equal(f.calls.filter(op=>op==='finish').length,1);
+});
+test('a video freeze and finish can await a native workspace operation while other commits remain serialized',{timeout:1500},async()=>{
+ const f=videoFixture(),{begin,finish}=f.participant;
+ f.participant.begin=async(...args)=>{
+   await f.registry.archiveSession('parallel');
+   assert.deepEqual((await f.manager.restore(['s0'])).restored,[]);
+   return begin(...args);
+ };
+ f.participant.finish=async(...args)=>{await f.registry.unarchiveSession('parallel');return finish(...args);};
+ const main=await f.manager.prepare({ids:['s0']}), ordinary=await f.manager.prepare({ids:['s2']});
+ const [a,b]=await Promise.all([confirm(f.manager,main),confirm(f.manager,ordinary)]);
+ assert.deepEqual(a.failed,[]);assert.deepEqual(b.deleted,['s2']);assert.equal(f.calls.at(-1),'delete s2');
+ assert(!f.registry.archivedSessionIds.includes('parallel'));
+});
+test('a changed video scope requires fresh confirmation before cleanup; selecting a role alone retains its owner',async()=>{
+ const f=videoFixture(),before=await f.manager.prepare({ids:['s0']});
+ f.changeScope();const first=await confirm(f.manager,before);
+ assert.deepEqual(f.calls,[]);assert.equal(first.confirmation.reviewRequired,true);
+ f.ids.push('reviewer');
+ const role=await f.manager.prepare({scope:'direct',ids:['reviewer']});
+ assert.deepEqual(role.videoTasks,[]);await confirm(f.manager,role);
+ assert.deepEqual(f.calls,['delete reviewer']);
+});
+test('a role materializing while the producer is freezing must be confirmed before deletion',async()=>{
+ const f=videoFixture(), begin=f.participant.begin;
+ f.participant.begin=async(...args)=>{await begin(...args);if(!f.plan.sessionIds.includes('late'))f.plan.sessionIds.push('late');};
+ const prepare=f.participant.prepare;
+ f.participant.prepare=async id=>{const p=await prepare(id);return p&&{...p,sessionIds:[...p.sessionIds]};};
+ const batch=await f.manager.prepare({scope:'direct',ids:['s0']});
+ const result=await confirm(f.manager,batch);
+ assert.deepEqual(f.removed,[]);assert.ok(result.confirmation.items.some(row=>row.id==='late'));
+ assert.ok((await confirm(f.manager,result.confirmation)).deleted.includes('late'));
+});
+test('an interrupted task finish is recoverable from a fresh manager and keeps the owner until the video cleanup succeeds',async()=>{
+ const f=videoFixture();f.failFinish();f.registry.archivedSessionIds=[];
+ const first=await confirm(f.manager,await f.manager.prepare({scope:'direct',ids:['s0']}));
+ assert.equal(first.failed.at(-1).id,'s0');assert(!f.removed.includes('s0'));
+ const next=createManager(f.options);assert((await next.list()).items.some(row=>row.id==='s0'&&row.cleanupPending));
+ assert.equal((await next.restore(['s0'])).failed.length,1);
+ f.disable();await assert.rejects(next.prepare({ids:['s0']}),/启用视频工作台/);
+ f.enable();f.participant.prepare=async id=>id==='s0'?{...f.plan,sessionIds:[]}:null;
+ const retry=await next.prepare({ids:['s0']});
+ assert.ok(retry.items.some(item=>item.id==='worker'));
+ assert.deepEqual(retry.videoTasks,[{...f.plan.tasks[0],owner:'s0'}]);
+ assert.equal((await confirm(next,retry)).failed.length,0);assert.equal(f.calls.at(-1),'delete s0');
+});
 test('a running batch exposes progress without waiting for the deletion queue', async () => {
   const f = fixture(2);
   const { promise: entered, resolve: enter } = Promise.withResolvers();

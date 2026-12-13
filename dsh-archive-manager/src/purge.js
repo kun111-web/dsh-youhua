@@ -7,25 +7,24 @@ const key=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':'
 
 // Only a single current-generation session log is removed. Never recurse or
 // infer ownership of a project directory, attachments, or unknown sidecars.
-export async function inspectLog(root, file, readDirectory) {
+export async function inspectLog(root, file) {
   const base=path.resolve(root),target=path.resolve(file),relative=path.relative(base,target);
   const parts=relative.split(path.sep);
   if(path.isAbsolute(relative)||parts.length!==3||parts.some(p=>!p||p==='.'||p==='..'))refuse('会话日志不在预期的存储目录中');
   if(!/^session\.v4\.jsonl(?:\.zstd)?$/.test(parts[2]))refuse('仅支持当前 v4 会话日志；请先由 DSH 完成迁移');
   const directory=path.dirname(target);
-  let current=base, directoryStat;
+  let current=base;
   for(const segment of ['',...parts]){
     if(segment)current=path.join(current,segment);
     const st=await lstat(current,{bigint:true});
     if(st.isSymbolicLink())refuse('会话路径包含链接，无法安全清除');
     if(current!==target&&!st.isDirectory())refuse('会话路径无效');
     if(current===target&&(!st.isFile()||st.nlink!==1n))refuse('日志不是独立的普通文件');
-    if(current===directory)directoryStat=st;
   }
   if(path.resolve(await realpath(target)).toLowerCase()!==target.toLowerCase())refuse('会话日志路径发生重定向');
-  const names=readDirectory
-    ? (await readDirectory(directory,directoryStat)).map(entry=>entry.name)
-    : await readdir(directory);
+  // Windows can report the same directory timestamps for successive writes.
+  // Re-read the target directory when checking for sidecars before a purge.
+  const names=await readdir(directory);
   if(names.some(n=>n!==parts[2]&&n!=='session.lock'))refuse('会话目录含历史版本或其他文件，未执行清除');
   const st=await lstat(target,{bigint:true});
   return {path:target,fingerprint:key(st),bytes:Number(st.size)};
@@ -33,7 +32,14 @@ export async function inspectLog(root, file, readDirectory) {
 
 export function createPurger({persistence,sessions,preserveUsage,copies,verifySearch}) {
   function compatible(){
-    if(persistence.name!=='session-persistence-jsonl'||typeof persistence.root!=='string'||typeof persistence.acquireLease!=='function'||typeof persistence.tracker?.claimWrite!=='function'||typeof persistence.tracker?.releaseClaim!=='function')refuse('当前存储后端不支持彻底删除');
+    // DSH 0.3 moved the JSONL backend label to its handle tracker.
+    const tracker = persistence.tracker;
+    const backend = persistence.name === 'sessionPersistence' ? tracker?.name : persistence.name;
+    if (backend !== 'session-persistence-jsonl' || typeof persistence.root !== 'string' ||
+        typeof persistence.locate !== 'function' || typeof persistence.acquireLease !== 'function' ||
+        typeof tracker?.claimWrite !== 'function' || typeof tracker.releaseClaim !== 'function') {
+      refuse('当前存储后端不支持彻底删除');
+    }
   }
   async function inspect(id, allowLoaded, inventory){
     compatible();

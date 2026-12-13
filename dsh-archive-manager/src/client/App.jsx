@@ -90,6 +90,14 @@ export function DeleteDialog({confirm, title, busy, error, result, progress, onC
   {confirm&&!result&&<>
    {confirm.reviewRequired&&<p className="dam-hint" role="status">会话保存后，待清理范围有变化。请核对下方更新后的清单，再确认删除。</p>}
    <p>将清理下列会话的聊天日志、副本和缓存（约 {(confirm.bytes/1024/1024).toFixed(2)} MB）。此操作不能恢复，历史用量会保留。</p>
+   {!!confirm.videoTasks?.length&&<section className="dam-scope"><strong>保留的交付物</strong>
+     {confirm.videoTasks.some(task=>task.keep.length>0)
+       ? [...new Set(confirm.videoTasks.flatMap(task=>task.keep))].map(path=><small key={path}>{path}</small>)
+       : <p>这次删除范围中没有已登记的交付文件。</p>}
+   </section>}
+   {confirm.videoTasks?.map((task,index)=><details className="dam-scope" key={task.owner+'-'+index}><summary>{task.name} · {task.remove.length} 项待清理</summary>
+     <p>随主对话清理</p>{task.remove.map(item=><small key={item}>{item}</small>)}
+   </details>)}
    <div className="dam-confirm-items">{confirm.items.map(row=><div key={row.id}><strong>{row.title}</strong><small>{row.parentSession?'子智能体 · ':''}{row.id}</small><details><summary>{row.files.length} 个待清理文件</summary>{row.files.map(file=><small key={file.path}>{fileKind[file.kind]??'文件'}：{file.path}</small>)}</details></div>)}</div>
    {includesChildren&&<p className="dam-hint">本次清理包含列表中父会话的关联子智能体。</p>}
    {parentRetained&&<p className="dam-hint">父会话里已收到的子智能体消息和历史引用会保留。</p>}

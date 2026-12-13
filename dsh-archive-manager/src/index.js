@@ -43,7 +43,12 @@ export async function apply(ctx,config={}) {
   if(typeof ctx.workspaceRegistry.enqueueOperation!=='function')throw new Error('不兼容的 DSH 会话操作队列接口');
   const domain=await ctx.storageDomain.open({name:'archive_manager_local',version:1,layout:'single',tables:{
     deleted:{valueSchema:z.object({deletedAt:z.number().finite().nonnegative(),purgedAt:z.number().finite().nonnegative().optional(),purgePending:z.boolean().optional(),cleanupVersion:z.number().optional(),parentSession:z.string().optional()})},
-    continuations:{valueSchema:z.object({title:z.string(),firstId:z.string().optional()})},
+    continuations:{valueSchema:z.object({
+      title:z.string(),firstId:z.string().optional(),videoFinished:z.boolean().optional(),
+      videoPlan:z.object({key:z.string(),sessionIds:z.array(z.string()),labels:z.array(z.object({id:z.string(),title:z.string()})).optional(),tasks:z.array(z.object({
+        name:z.string(),remove:z.array(z.string()),keep:z.array(z.string())
+      }))}).optional(),
+    })},
   }});
   ctx.effect(()=>()=>domain.close(),'archive-manager domain');
   const copies=createCopyCleaner({primaryRoot:ctx.sessionPersistence.root,
@@ -67,6 +72,7 @@ export async function apply(ctx,config={}) {
     }
   }
   const manager=createManager({registry:ctx.workspaceRegistry,query:ctx.sessionQuery,table:domain.table('deleted'),continuations:domain.table('continuations'),
+    videoDeletion:()=>ctx.get('videoStudio')?.taskDeletion,
     purger:createPurger({persistence:ctx.sessionPersistence,sessions:ctx.sessions,
       copies,verifySearch:()=>reconcileSearch(ctx.sessionQuery),async preserveUsage(snapshot, readDirectory) {
         try {
@@ -101,6 +107,12 @@ export async function apply(ctx,config={}) {
     try { return await operation(); }
     finally { archiveWrites--; }
   }
+  ctx.provide('archiveManagerLocal', {
+    videoTaskDeletionProtocol: 1,
+    prepare: request => manager.prepare(request),
+    commit: (token, confirmed) => writeArchive(() => manager.commit(token, confirmed)),
+    progress: token => manager.progress(token),
+  });
   for(const action of ['list','prepare','commit','progress','restore'])ctx.effect(()=>ctx.webServer.register({kind:'exact',path:`${API}/${action}`,handler:async(req,res)=>{
     const send=(status,value)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(value));};
     try{

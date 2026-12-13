@@ -16,6 +16,21 @@ async function fixture(preserveUsage=async()=>{}){
  return {root,dir,file,persistence,purger,claims,isHeld:()=>leaseHeld,setLive:v=>{live=v;}};
 }
 test('purge only unlinks the confirmed log under write lock, preserving project and releasing ownership',async()=>{const f=await fixture();const witness=await f.purger.inspect('s1');const projectFile=path.join(f.root,'project','keep.txt');await writeFile(projectFile,'keep');let pending=false,done=false;await f.purger.purge(witness,{beforeDelete:async()=>{assert.equal(f.isHeld(),true);await access(f.file);pending=true;},afterDelete:async()=>{assert.ok(pending);await assert.rejects(access(f.file));done=true;}});assert.ok(done);assert.equal(await readFile(projectFile,'utf8'),'keep');assert.equal(f.claims.size,0);assert.equal(f.isHeld(),false);assert.equal(f.persistence.coldLogMemo.has('s1'),false);});
+test('DSH 0.3 JSONL tracker identifies the backend without relaxing ownership checks', async () => {
+ const { persistence, purger, file, claims } = await fixture();
+ persistence.name = 'sessionPersistence';
+ await assert.rejects(purger.inspect('s1'), /存储后端/);
+ persistence.tracker.name = 'session-persistence-jsonl';
+ const plan = await purger.inspect('s1');
+ assert.equal(plan.path, file);
+ persistence.name = 'session-persistence-sqlite';
+ await assert.rejects(purger.purge(plan, {}), /存储后端/);
+ persistence.name = 'sessionPersistence';
+ delete persistence.tracker.releaseClaim;
+ await assert.rejects(purger.purge(plan, {}), /存储后端/);
+ assert.equal(claims.size, 0);
+ await access(file);
+});
 test('path validation rejects traversal, project root, unknown generations and extra sidecars',async()=>{const f=await fixture();await assert.rejects(inspectLog(f.root,path.join(f.root,'..','session.v4.jsonl')));await assert.rejects(inspectLog(f.root,f.dir));await writeFile(path.join(f.dir,'session.v3.jsonl'),'old');await assert.rejects(f.purger.inspect('s1'),/历史版本/);await access(f.file);});
 test('linked session directory is rejected',async()=>{const f=await fixture();const link=path.join(f.root,'project','linked');await symlink(f.dir,link,'junction');await assert.rejects(inspectLog(f.root,path.join(link,'session.v4.jsonl')),/链接/);});
 test('changed log since confirmation is refused without deleting',async()=>{const f=await fixture(),w=await f.purger.inspect('s1');await writeFile(f.file,'changed contents');await assert.rejects(f.purger.purge(w,{beforeDelete:async()=>{},afterDelete:async()=>{}}),/变化/);assert.equal(await readFile(f.file,'utf8'),'changed contents');assert.equal(f.claims.size,0);});

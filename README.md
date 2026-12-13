@@ -1,6 +1,6 @@
 # DSH 使用统计与归档管理
 
-更新日期：2026-11-19。
+更新日期：2026-12-13。适配 DeepSeek Harness 0.3.0-rc.1。
 
 本仓库维护 DeepSeek Harness 的「使用统计」和「归档管理」插件。功能与界面参考 ZCode 官方项目，两个插件均通过 DSH 扩展机制加载。
 
@@ -8,8 +8,8 @@
 
 | 项目 | 包名与当前版本 | DSH 入口 | 主要用途 |
 | --- | --- | --- | --- |
-| [使用统计项目说明](dsh-usage-stats/项目说明.md) | `dsh-usage-stats-local` 1.3.6 | 设置 → 使用统计 | 本机会话 Token 总量与四项明细、活动热力图、模型趋势与占比 |
-| [归档管理项目说明](dsh-archive-manager/项目说明.md) | `dsh-archive-manager-local` 2.4.6 | 对话顶部、侧栏会话菜单、设置 → 归档管理 | 停止后直接删除，支持筛选删除、清理进度、子智能体清理和中断后续删 |
+| [使用统计项目说明](dsh-usage-stats/项目说明.md) | `dsh-usage-stats-local` 1.3.7 | 设置 → 使用统计 | 本机会话 Token 总量与四项明细、活动热力图、模型趋势与占比 |
+| [归档管理项目说明](dsh-archive-manager/项目说明.md) | `dsh-archive-manager-local` 2.4.11 | 对话顶部、侧栏会话菜单、设置 → 归档管理 | 支持视频工单关联清理、筛选删除、进度查看和中断后续删 |
 
 各项目可以分别构建、安装和卸载。工作区根目录没有统一的 npm 工程，开发命令应在对应插件文件夹执行。
 
@@ -21,8 +21,8 @@
 
 在 DSH 桌面端打开「插件 → 添加插件」，在顶部粘贴所需 `.tgz` 的下载地址。也可以先下载 `.tgz`，再填写该文件的完整路径进行离线安装。
 
-- [下载使用统计 1.3.6](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-usage-stats-local-v1.3.6/dsh-usage-stats-local-1.3.6.tgz)
-- [下载归档管理 2.4.6](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-archive-manager-local-v2.4.6/dsh-archive-manager-local-2.4.6.tgz)
+- [下载使用统计 1.3.7](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-usage-stats-local-v1.3.7/dsh-usage-stats-local-1.3.7.tgz)
+- [下载归档管理 2.4.11](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-archive-manager-local-v2.4.11/dsh-archive-manager-local-2.4.11.tgz)
 
 两个插件可分别安装。安装后完全退出并重新打开 DSH，在插件详情核对版本和来源。各版本的 SHA-256 校验记录随 Release 附件提供。
 
@@ -97,7 +97,7 @@ node scripts/release.mjs
 
 脚本核对包内版本和运行文件，将安装包写入各自的 `dist/` 并更新 `SHA256SUMS.txt`。已有同版本包内容有差异时会要求升版。各插件的 `npm run pack:plugin` 仍可单独用于开发打包。
 
-当前安装包为使用统计 1.3.6 和归档管理 2.4.6。历史安装包和校验记录可用于复核既有版本。
+当前安装包为使用统计 1.3.7 和归档管理 2.4.11。历史安装包和校验记录可用于复核既有版本。
 
 ## 同步到 GitHub
 
@@ -120,7 +120,7 @@ node scripts/release.mjs
 | 项目 | 已有验证证据 | 查看位置 |
 | --- | --- | --- |
 | 使用统计 | 28 项自动测试，覆盖汇总复用、删除前写入、跨日刷新和 DSH 原生更新的活动检查 | 本机 `dsh-usage-stats/qa/验证记录.md` |
-| 归档管理 | 46 项自动测试，覆盖备份目录掉线、批量进度、目录复用和新增副本保护 | 本机 `dsh-archive-manager/qa/验证记录.md` |
+| 归档管理 | 53 项自动测试，覆盖 JSONL 后端识别、视频工单联动、备份目录掉线和新增副本保护 | `dsh-archive-manager/test/` |
 
 2026-11-09 15:54:11，用户在日常 DSH 执行两条会话的彻底删除；随后只读检查确认两条记录均有 `purgedAt` 完成标记，原日志不存在，会话目录为空，项目目录仍存在。这与开发阶段的隔离测试分开记录。
 

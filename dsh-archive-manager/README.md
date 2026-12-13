@@ -1,12 +1,14 @@
-# DSH 归档管理 2.4.6
+# DSH 归档管理 2.4.11
 
-支持 DeepSeek Harness 0.2.2-rc.1、rc.2 和 rc.3。
+支持 DeepSeek Harness 0.2.2-rc.1、rc.2、rc.3、rc.5 和 0.3.0-rc.1。视频工单联动需要启用提供清理接口的视频工作台。
 
-从 [GitHub Release 2.4.6](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-archive-manager-local-v2.4.6) 下载 `dsh-archive-manager-local-2.4.6.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。升级时使用新版 Release 附件，重启 DSH 后核对版本。
+从 [GitHub Release 2.4.11](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-archive-manager-local-v2.4.11) 下载 `dsh-archive-manager-local-2.4.11.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。升级时使用新版 Release 附件，重启 DSH 后核对版本。
 
 归档管理只保留最新版 Release。新版发布并通过公开下载和 SHA-256 校验后，删除本插件的旧 Release，保留历史 Git 标签。具体步骤见 [公开发布规则](https://github.com/kun111-web/dsh-youhua/blob/main/AGENTS.md#公开发布)。
 
 ## 使用
+
+- **删除视频主对话**。确认框按工单列出后台会话、待清理内容和保留的交付物。确认后停止相应任务，先清理后台会话和工单过程文件，最后删除主对话。中断后可从归档管理继续清理。
 
 - **直接删除**。会话空闲时，点击对话顶部的删除按钮，或在侧栏会话菜单选「删除会话…」。也可以先点「停止」，随即打开删除入口。插件会等待宿主收尾，确认后才保存并释放会话。仍有任务或排队输入时，页面会显示原因。
 - **批量删除归档会话**。在「设置 → 归档管理」可删除当前筛选中已选的会话，或使用「删除搜索结果」处理当前结果。「继续清理」会重新列出上次未完成的会话及文件，待确认后继续。
@@ -47,7 +49,7 @@ backupScanRoots:
 
 ## 安装与更新
 
-运行 `install.ps1` 安装 `dist/dsh-archive-manager-local-2.4.6.tgz`，再完全退出并重新打开 DSH。
+运行 `install.ps1` 安装 `dist/dsh-archive-manager-local-2.4.11.tgz`，再完全退出并重新打开 DSH。
 
 ```powershell
 npm ci --ignore-scripts

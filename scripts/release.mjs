@@ -26,16 +26,17 @@ function npm(project, args, options = {}) {
 
 async function releaseInfo(project) {
   const dir = path.join(workspace, project);
-  const { name, version, description } = await readJson(path.join(dir, 'package.json'));
+  const { name, version, description, engines } = await readJson(path.join(dir, 'package.json'));
   assert.match(version, /^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
   assert.ok(description.startsWith(`v${version} · `), `${name} 的描述版本不一致`);
   const lock = await readJson(path.join(dir, 'package-lock.json'));
   assert.equal(lock.version, version, `${name} 的锁文件版本不一致`);
   assert.equal(lock.packages[''].version, version, `${name} 的锁文件根包版本不一致`);
+  assert.equal(lock.packages[''].engines.dsh, engines.dsh, `${name} 的 DSH 兼容版本不一致`);
   const filename = `${name}-${version}.tgz`;
   const installer = await readFile(path.join(dir, 'install.ps1'), 'utf8');
   assert.ok(installer.includes(`dist\\${filename}'`), `${name} 的安装脚本没有指向 ${filename}`);
-  return { dir, name, version, description, filename };
+  return { dir, name, version, description, filename, engines };
 }
 
 async function prepare(info, stage) {
@@ -51,6 +52,7 @@ async function prepare(info, stage) {
   assert.equal(manifest.name, info.name);
   assert.equal(manifest.version, info.version);
   assert.equal(manifest.description, info.description);
+  assert.deepEqual(manifest.engines, info.engines);
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
     assert.deepEqual(Object.keys(manifest[field] ?? {}), [], `${info.name} 的安装包包含外部依赖：${field}`);
   }

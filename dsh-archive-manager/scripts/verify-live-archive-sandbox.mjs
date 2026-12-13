@@ -5,6 +5,7 @@ import { access, cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { sandboxWeb } from '../../scripts/sandbox-web.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const hostRoot = process.env.DSH_QA_INSTALL_DIR ?? 'D:/deepseek';
@@ -169,10 +170,9 @@ await writeFile(path.join(profile, 'cordis.patch.yml'), `- id: session-query-sql
 const child = spawn(path.join(hostRoot, 'DeepSeek Harness.exe'), ['--expose-internals', path.join(hostRoot, 'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js'), 'web', '--port', String(port), '--no-open'], {
   env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', DSH_HOME: home }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
 });
-let diagnostics = '';
-for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-6000); });
+const web = sandboxWeb(child, base);
 async function request(route, body, status = 200) {
-  const res = await fetch(base + route, { method: body ? 'POST' : 'GET',
+  const res = await web.request(route, { method: body ? 'POST' : 'GET',
     headers: { 'x-dsh-archive-manager': '1', 'content-type': 'application/json' },
     body: body && JSON.stringify(body), signal: AbortSignal.timeout(5000) });
   const content = await res.text();
@@ -199,14 +199,14 @@ try {
   for (let attempt = 0; ; attempt++) {
     try { await archive('list'); break; }
     catch (error) {
-      if (attempt >= 80 || child.exitCode !== null) throw new Error(diagnostics, { cause: error });
+      if (attempt >= 80 || child.exitCode !== null) throw new Error(web.diagnostics, { cause: error });
       await new Promise(resolve => setTimeout(resolve, 200));
     }
   }
   if (process.argv.includes('--browser')) {
     const direct = await request('/live-archive-qa-direct');
     await request('/live-archive-qa-stop');
-    const url = diagnostics.match(/dsh web: (\S+)/)?.[1];
+    const url = web.url;
     assert(url,'No synthetic browser URL received');
     const urlFile = process.env.DSH_ARCHIVE_QA_URL_FILE ?? path.join(home,'browser-url.txt');
     await writeFile(urlFile,url);
