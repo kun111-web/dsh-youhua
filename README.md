@@ -1,6 +1,6 @@
 # DSH 使用统计与归档管理
 
-更新日期：2026-12-13。适配 DeepSeek Harness 0.3.0-rc.1。
+更新日期：2026-12-14。适配 DeepSeek Harness 0.3.0-rc.2。
 
 本仓库维护 DeepSeek Harness 的「使用统计」和「归档管理」插件。功能与界面参考 ZCode 官方项目，两个插件均通过 DSH 扩展机制加载。
 
@@ -8,8 +8,8 @@
 
 | 项目 | 包名与当前版本 | DSH 入口 | 主要用途 |
 | --- | --- | --- | --- |
-| [使用统计项目说明](dsh-usage-stats/项目说明.md) | `dsh-usage-stats-local` 1.3.7 | 设置 → 使用统计 | 本机会话 Token 总量与四项明细、活动热力图、模型趋势与占比 |
-| [归档管理项目说明](dsh-archive-manager/项目说明.md) | `dsh-archive-manager-local` 2.4.11 | 对话顶部、侧栏会话菜单、设置 → 归档管理 | 支持视频工单关联清理、筛选删除、进度查看和中断后续删 |
+| [使用统计项目说明](dsh-usage-stats/项目说明.md) | `dsh-usage-stats-local` 1.3.8 | 设置 → 使用统计 | 本机会话 Token 总量与四项明细、活动热力图、模型趋势与占比 |
+| [归档管理项目说明](dsh-archive-manager/项目说明.md) | `dsh-archive-manager-local` 2.4.12 | 对话顶部、侧栏会话菜单、设置 → 归档管理 | 支持视频工单关联清理、筛选删除、进度查看和中断后续删 |
 
 各项目可以分别构建、安装和卸载。工作区根目录没有统一的 npm 工程，开发命令应在对应插件文件夹执行。
 
@@ -21,8 +21,8 @@
 
 在 DSH 桌面端打开「插件 → 添加插件」，在顶部粘贴所需 `.tgz` 的下载地址。也可以先下载 `.tgz`，再填写该文件的完整路径进行离线安装。
 
-- [下载使用统计 1.3.7](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-usage-stats-local-v1.3.7/dsh-usage-stats-local-1.3.7.tgz)
-- [下载归档管理 2.4.11](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-archive-manager-local-v2.4.11/dsh-archive-manager-local-2.4.11.tgz)
+- [下载使用统计 1.3.8](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-usage-stats-local-v1.3.8/dsh-usage-stats-local-1.3.8.tgz)
+- [下载归档管理 2.4.12](https://github.com/kun111-web/dsh-youhua/releases/download/dsh-archive-manager-local-v2.4.12/dsh-archive-manager-local-2.4.12.tgz)
 
 两个插件可分别安装。安装后完全退出并重新打开 DSH，在插件详情核对版本和来源。各版本的 SHA-256 校验记录随 Release 附件提供。
 
@@ -97,7 +97,7 @@ node scripts/release.mjs
 
 脚本核对包内版本和运行文件，将安装包写入各自的 `dist/` 并更新 `SHA256SUMS.txt`。已有同版本包内容有差异时会要求升版。各插件的 `npm run pack:plugin` 仍可单独用于开发打包。
 
-当前安装包为使用统计 1.3.7 和归档管理 2.4.11。历史安装包和校验记录可用于复核既有版本。
+当前安装包为使用统计 1.3.8 和归档管理 2.4.12。历史安装包和校验记录可用于复核既有版本。
 
 ## 同步到 GitHub
 
