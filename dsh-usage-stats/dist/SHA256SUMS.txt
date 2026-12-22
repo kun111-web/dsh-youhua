@@ -15,3 +15,4 @@ a0be1b6fde65d9aa45fdbd7bf1ff5136d3228e7e3d9a785c06d6da21ac9b59ed  dsh-usage-stat
 d7c2c922c7c86616f832e561783c7a822a0b68cabe74735ec4e8d6dd4fd2dcf7  dsh-usage-stats-local-1.3.6.tgz
 3779625374a52c0f38c80899f751c8591b7d21fc1c6be228c39bf9c2ee89fcc8  dsh-usage-stats-local-1.3.7.tgz
 4a7073f53652b6a9be1738d7f8b818d10c5ef16d8bfe625e216616a77b769019  dsh-usage-stats-local-1.3.8.tgz
+be333f960c4d60bba2e79a75ad627a6a59315b31721655e7dcb00949438e17f5  dsh-usage-stats-local-1.3.9.tgz
