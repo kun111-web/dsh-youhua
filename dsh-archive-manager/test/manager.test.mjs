@@ -4,6 +4,59 @@ import {createManager,installVisibility,validateIds} from '../src/manager.js';
 import {authorize,readBody} from '../src/index.js';
 import {Readable} from 'node:stream';
 import {installSidebarPolicy} from '../src/client/sidebar-policy.js';
+
+test('streaming search filters each batch and preserves the terminal frame', async () => {
+  const signal = AbortSignal.timeout(5000);
+  const done = {type:'done', available:true, complete:false, hasMore:true, progress:{state:'indexing'}};
+  const visible = {sessionId:'ok', snippet:'original'};
+  const hidden = {sessionId:'gone'};
+  const state = Object.create({
+    async list() { return [hidden,visible]; },
+    async *searchStream(request, received) {
+      assert.equal(this, state);
+      assert.equal(received, signal);
+      assert.equal(request.query,'text');
+      yield {type:'matches', items:[hidden]};
+      yield {type:'matches', items:[visible,hidden]};
+      yield done;
+    },
+  });
+  const dispose = installVisibility(state, id => id === 'gone');
+  assert.deepEqual(await state.list(), [visible]);
+  assert.deepEqual(await Array.fromAsync(state.searchStream({query:'text'}, signal)), [
+    {type:'matches', items:[visible]}, done,
+  ]);
+  dispose();
+  assert.equal(Object.hasOwn(state,'searchStream'),false);
+  assert.deepEqual(await state.list(),[hidden,visible]);
+});
+
+test('closing streaming search releases the producer and respects later hooks', async () => {
+  let closed = false;
+  const state = {
+    async list() { return []; },
+    async *searchStream() {
+      try { yield {type:'matches',items:[{sessionId:'a'}]}; }
+      finally { closed = true; }
+    },
+  };
+  const dispose = installVisibility(state, () => false);
+  const stream = state.searchStream();
+  await stream.next();
+  await stream.return();
+  assert.equal(closed,true);
+  const replacement = async function* () {};
+  state.searchStream = replacement;
+  dispose();
+  assert.equal(state.searchStream,replacement);
+});
+
+test('missing search interfaces leave the list untouched', () => {
+  const list = async () => [];
+  const state = {list};
+  assert.throws(() => installVisibility(state, () => false), /不兼容/);
+  assert.equal(state.list,list);
+});
 import {PurgeRefusal} from '../src/purge.js';
 function fixture(count=26){
  const ids=Array.from({length:count},(_,i)=>'s'+i),stored=new Map(),events=[],removed=[];let tail=Promise.resolve(),time=1000;

@@ -158,6 +158,16 @@ export function apply(ctx) {
     const result = await ctx.sessionQuery.searchSessions({query:'syntheticsubagentneedle',limit:20});
     return { enabled:true, hits:result.items.length };
   });
+  route('stream',async()=>{
+    const list = ctx.sessionController.listState;
+    if (!list.searchStream) return { legacy: true };
+    const ids = [];
+    for await (const frame of list.searchStream({ query:'Synthetic response', archived:'include' }, AbortSignal.timeout(5000))) {
+      if (frame.type === 'done') return { available: frame.available, ids };
+      ids.push(...frame.items.map(row => row.sessionId));
+    }
+    throw Error('Search stream missing its terminal frame');
+  });
 }
 `);
 await writeFile(path.join(profile, 'package.json'), JSON.stringify({ name: 'dsh-live-archive-qa', private: true,
@@ -216,6 +226,8 @@ try {
     process.stdin.pause();
   } else {
     const { ids, paths } = await request('/live-archive-qa');
+    const stream = await request('/live-archive-qa-stream');
+    if (!stream.legacy) assert.deepEqual(stream, {available:true, ids:[ids[0]]});
     assert.deepEqual((await archive('list')).items.map(item => item.id).sort(), [...ids].sort());
     assert.deepEqual((await archive('list')).backupRoots, [{ path:backup, status:'available' }]);
     await rename(backup, backup + '-offline');
@@ -241,6 +253,7 @@ try {
     assert.deepEqual(await confirm(changed.confirmation), { deleted: ids, skipped: [], failed: [] });
     assert.equal((await archive('progress?token=' + changed.confirmation.token)).phase, 'done');
     for (const file of paths) await assert.rejects(access(file), { code: 'ENOENT' });
+    if (!stream.legacy) assert.deepEqual(await request('/live-archive-qa-stream'), {available:true, ids:[]});
     assert.equal((await archive('list')).items.length, 0);
     assert.equal(await readFile(path.join(project, 'keep.txt'), 'utf8'), 'Keep project files');
     const saved = JSON.parse(await readFile(path.join(home, 'storages', 'usage_stats_local', 'sessions', ids[0] + '.json'), 'utf8')).record;

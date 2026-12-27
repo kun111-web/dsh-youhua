@@ -108,6 +108,9 @@ export function createPurger({persistence,sessions,preserveUsage,copies,verifySe
   }
   const signature = value => JSON.stringify([value.missing, value.revision, value.path, value.fingerprint, value.parentSession, value.copyRoots, value.files, value.warnings]);
   async function finishBatch(ids, inventory) {
+    // DSH 0.4 tracks changes to individual logs for its separate search index.
+    // Include retries where the file was already removed on a previous attempt.
+    for (const id of ids) persistence.notifyFlushed?.(id);
     await verifySearch?.();
     const final = await snapshot(inventory);
     const failures = new Map();

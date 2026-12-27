@@ -510,10 +510,38 @@ export function createManager({registry, query, table, continuations, activity, 
 }
 
 export function installVisibility(listState, isDeleted) {
-  if(typeof listState?.list !== 'function' || typeof listState?.search !== 'function') throw new Error('不兼容的 DSH 会话列表接口');
-  const originalList=listState.list, originalSearch=listState.search;
-  async function list(...args) { return (await originalList.apply(this,args)).filter(row=>!isDeleted(row.sessionId)); }
-  async function search(...args) { const result=await originalSearch.apply(this,args); return {...result,items:result.items.filter(row=>!isDeleted(row.sessionId))}; }
-  listState.list=list;listState.search=search;
-  return ()=> {if(listState.list===list)listState.list=originalList;if(listState.search===search)listState.search=originalSearch;};
+  const { list, search, searchStream } = listState ?? {};
+  if (typeof list !== 'function' || (typeof search !== 'function' && typeof searchStream !== 'function')) {
+    throw new Error('不兼容的 DSH 会话列表接口');
+  }
+  const visible = row => !isDeleted(row.sessionId);
+  const wrappers = {
+    async list(...args) { return (await list.apply(this, args)).filter(visible); },
+    async search(...args) {
+      const result = await search.apply(this, args);
+      return { ...result, items: result.items.filter(visible) };
+    },
+    async *searchStream(...args) {
+      for await (const frame of searchStream.apply(this, args)) {
+        if (frame.type !== 'matches') {
+          yield frame;
+          continue;
+        }
+        const items = frame.items.filter(visible);
+        if (items.length) yield { ...frame, items };
+      }
+    },
+  };
+  const undo = [];
+  for (const [key, wrapper] of Object.entries(wrappers)) {
+    if (typeof listState[key] !== 'function') continue;
+    const descriptor = Object.getOwnPropertyDescriptor(listState, key);
+    listState[key] = wrapper;
+    undo.push(() => {
+      if (listState[key] !== wrapper) return;
+      if (descriptor) Object.defineProperty(listState, key, descriptor);
+      else delete listState[key];
+    });
+  }
+  return () => undo.forEach(restore => restore());
 }
