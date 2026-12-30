@@ -56,7 +56,7 @@ async function prepare(info, stage) {
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
     assert.deepEqual(Object.keys(manifest[field] ?? {}), [], `${info.name} 的安装包包含外部依赖：${field}`);
   }
-  for (const file of ['lib/index.js', 'lib/client.js', 'cordis.patch.yml']) {
+  for (const file of ['lib/index.js', 'lib/client.js', 'lib/startup-update.mjs', 'cordis.patch.yml']) {
     assert.ok(extract(file).equals(await readFile(path.join(info.dir, file))), `${info.name} 的包内文件不一致：${file}`);
   }
   assert.ok(!packed[0].files.some(({ path }) => path === 'lib/update-on-exit.mjs'), `${info.name} 的安装包仍包含旧版更新进程`);

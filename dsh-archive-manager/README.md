@@ -1,8 +1,8 @@
-# DSH 归档管理 2.4.16
+# DSH 归档管理 2.5.0
 
 支持 DeepSeek Harness 0.2.2-rc.1、rc.2、rc.3、rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.4、0.3.0-rc.5、0.4.0-rc.1 和 0.4.0-rc.2。视频工单联动需要启用提供清理接口的视频工作台。
 
-从 [GitHub Release 2.4.16](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-archive-manager-local-v2.4.16) 下载 `dsh-archive-manager-local-2.4.16.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。升级时使用新版 Release 附件，重启 DSH 后核对版本。
+从 [GitHub Release 2.5.0](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-archive-manager-local-v2.5.0) 下载 `dsh-archive-manager-local-2.5.0.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。手动升级时使用新版 Release 附件，重启 DSH 后核对版本。
 
 归档管理只保留最新版 Release。新版发布并通过公开下载和 SHA-256 校验后，删除本插件的旧 Release，保留历史 Git 标签。具体步骤见 [公开发布规则](https://github.com/kun111-web/dsh-youhua/blob/main/AGENTS.md#公开发布)。
 
@@ -47,9 +47,17 @@ backupScanRoots:
 
 副本按日志内的会话 ID 验证，不按标题或模糊字符串删除。清理前会读取已登记日志副本的完整用量。旧前缀可由现有摘要覆盖，含有可核对新增用量的较新副本会先补齐摘要。日志分歧、无法完整读取副本，或主日志已不存在且没有摘要时，保留该会话的日志和副本。
 
+## 启动时自动更新
+
+Windows 桌面端每次启动后在后台检查一次，运行期间不轮询。只下载 GitHub Releases 中本插件的更高正式版本。检查安装包名称、版本、SHA-256 和 DSH 兼容声明后，等待从托盘完全退出，再通过 DSH 自带的 CLI 安装。下次启动时加载新版。网络不可用、校验失败或版本不兼容时跳过本次更新。
+
+只有启用且能被宿主加载的插件才会检查更新。若升级 DSH 后旧插件已被宿主停用，请手动安装兼容版本。自动更新后的依赖指向校验过的本地文件，请保留 `.dsh-plugin-updates` 中正在使用的安装包。
+
+默认开启。要关闭，请在 `~\.dsh\profiles\desktop\dsh-archive-manager-local.auto-update.json` 写入 `false`，改回 `true` 即可恢复。最近一次检查状态在 `~\.dsh\profiles\desktop\.dsh-plugin-updates\dsh-archive-manager-local.json`。使用自定义 `DSH_HOME` 时，以该目录替换 `~\.dsh`。
+
 ## 安装与更新
 
-运行 `install.ps1` 安装 `dist/dsh-archive-manager-local-2.4.16.tgz`，再完全退出并重新打开 DSH。
+运行 `install.ps1` 安装 `dist/dsh-archive-manager-local-2.5.0.tgz`，再完全退出并重新打开 DSH。
 
 ```powershell
 npm ci --ignore-scripts

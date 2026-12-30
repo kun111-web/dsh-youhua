@@ -1,4 +1,6 @@
 import { createCollector } from './collector.js';
+import manifest from '../package.json' with { type: 'json' };
+import { registerStartupUpdate } from './startup-update.mjs';
 import { acquireLedger } from './ledger.js';
 import { registerUpdateAdmission } from './plugin-update-admission.js';
 export const name = 'dsh-usage-stats-local';
@@ -17,6 +19,7 @@ export function authorize(req) {
   return 200;
 }
 export async function apply(ctx) {
+  registerStartupUpdate(ctx, name, manifest.version, 'dsh-youhua');
   const handle = await acquireLedger(ctx.storageDomain);
   const collect = createCollector(ctx.sessionPersistence, { ledger: handle.ledger });
   ctx.effect(() => {

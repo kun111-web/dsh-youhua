@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import manifest from '../package.json' with { type: 'json' };
+import { registerStartupUpdate } from './startup-update.mjs';
 import { createManager, installVisibility, RequestError } from './manager.js';
 import {createPurger, PurgeRefusal} from './purge.js';
 import { acquireLedger, preserveSessionUsage, UsageConflict } from '../../dsh-usage-stats/src/ledger.js';
@@ -38,6 +40,7 @@ async function reconcileSearch(query) {
   catch { throw new PurgeRefusal('会话文件已清理，搜索索引尚未更新，请刷新后重试'); }
 }
 export async function apply(ctx,config={}) {
+  registerStartupUpdate(ctx, name, manifest.version, 'dsh-youhua');
   const usage = await acquireLedger(ctx.storageDomain);
   ctx.effect(()=>()=>usage.release(),'archive-manager usage ledger');
   if(typeof ctx.workspaceRegistry.enqueueOperation!=='function')throw new Error('不兼容的 DSH 会话操作队列接口');
