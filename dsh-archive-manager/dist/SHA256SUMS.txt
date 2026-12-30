@@ -28,3 +28,4 @@ ab6d2e76ca8d1a0de7e3bfa7114f51c028cebf458d48e9b5ab5cb8611ed6d30b  dsh-archive-ma
 61002c87e3251a792b68f796921a7d6f4b1e1a9dd219a071606f9406afbe289a  dsh-archive-manager-local-2.4.15.tgz
 48504a416b1a0d15289d7a0b55e58e3d31f9d8aea03d21724d6cb25b40a492a9  dsh-archive-manager-local-2.4.16.tgz
 7782da9f356105ae5fe44a5f6b941c7e6ff1936fe85df1750f6468f02b6c272a  dsh-archive-manager-local-2.5.0.tgz
+3309401044a54498daa5d3637878153d0c99327a9b27999964ceef22c9d95e3b  dsh-archive-manager-local-2.5.1.tgz

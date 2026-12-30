@@ -1,3 +1,4 @@
+import { registerUpdateBadge } from '../../../dsh-usage-stats/src/client/update-badge.js';
 import React, {useEffect,useState,useSyncExternalStore} from 'react';
 import {Archive,Trash2} from 'lucide-react';
 import {api, App, DeleteDialog, useDeleteProgress} from './App.jsx';
@@ -45,6 +46,7 @@ function DirectDelete({target,onClose}) {
 }
 
 export function apply(ctx){
+  registerUpdateBadge(ctx, 'dsh-archive-manager-local', React);
   ctx.effect(()=>installSidebarPolicy(ctx.uiWorkspace.view),'archive-manager active-only sidebar');
   ctx.effect(()=>{const style=document.createElement('style');style.dataset.plugin='dsh-archive-manager-local';style.textContent=css;document.head.append(style);return()=>style.remove();});
   ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'archive-manager-local',order:26,label:()=> '归档管理'},App));

@@ -1,7 +1,7 @@
 {
   "name": "dsh-usage-stats-local",
-  "version": "1.4.0",
-  "description": "v1.4.0 · DSH 使用统计，查看本机会话的 Token 用量",
+  "version": "1.4.1",
+  "description": "v1.4.1 · DSH 使用统计，查看本机会话的 Token 用量",
   "type": "module",
   "main": "lib/index.js",
   "exports": {

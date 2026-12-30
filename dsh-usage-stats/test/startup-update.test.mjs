@@ -5,7 +5,7 @@ import { hash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { latest, check, startCheck, applyUpdates } from '../src/startup-update.mjs';
+import { latest, check, startCheck, applyUpdates, statusHandler } from '../src/startup-update.mjs';
 
 const name = 'dsh-usage-stats-local', repo = 'dsh-youhua', from = '1.2.9', version = '1.2.10';
 const spec = { name, repo, from };
@@ -48,6 +48,40 @@ async function fixture(t, local = false) {
   };
   return {dir,installAnchor,runtimeVersion:host,pack,manifest,save,source};
 }
+
+test('badge only returns the local public snapshot to a same-origin reader', () => {
+  let reads = 0;
+  const handler = statusHandler(() => {
+    reads++;
+    return {state:'pending', version, time:42, file:'private path', message:'private error'};
+  });
+  const req = {method:'GET', socket:{remoteAddress:'127.0.0.1'},
+    headers:{host:'127.0.0.1:8123', 'x-dsh-update-status':'1'}};
+  let code, body;
+  const res = {writeHead(c){code=c;}, end(b){body=b;}};
+  for (const change of [{method:'POST'}, {socket:{remoteAddress:'192.168.1.4'}},
+      {headers:{host:req.headers.host}}, {headers:{...req.headers, origin:'https://other.example'}}]) {
+    handler({...req,...change},res);
+    assert.equal(code,403);
+  }
+  assert.equal(reads,0);
+  handler(req,res);
+  assert.equal(code,200);
+  assert.deepEqual(JSON.parse(body), {state:'pending', version, time:42});
+});
+
+test('badge reports pending only after successful verification and queueing', async t => {
+  const p = await fixture(t);
+  for (const compatible of [false,true]) {
+    const {get} = await p.pack({engines:{dsh:compatible ? host : '0.0.1'}});
+    const state = {seen:new Set(), queries:new Map(), plans:[]};
+    const views = [];
+    const report = (phase,v) => views.push([phase,v,state.plans.length]);
+    await startCheck(p,{...spec,report},state,()=>{},get);
+    assert.deepEqual(views, [['downloading',version,0],['verifying',version,0],
+      compatible ? ['pending',version,1] : ['incompatible',version,0]]);
+  }
+});
 
 test('select only newer stable releases of this plugin, by numeric version', () => {
   const releases = [release('1.2.8'),release('3.0.0',{draft:true}),release('2.0.0',{prerelease:true}),

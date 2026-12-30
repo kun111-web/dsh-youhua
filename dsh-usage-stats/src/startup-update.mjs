@@ -63,26 +63,37 @@ export async function verify(file, plan, host) {
   const pkg = JSON.parse(stdout);
   if (pkg.name !== plan.name || pkg.version !== plan.version || !pkg.dsh?.bundle) throw Error('安装包身份不匹配');
   // Require an explicit match for the running DSH release candidate.
-  if (!pkg.engines?.dsh?.split('||').some(range => range.trim() === host)) throw Error('新版暂不支持当前 DSH');
+  if (!pkg.engines?.dsh?.split('||').some(range => range.trim() === host)) {
+    throw Object.assign(Error('新版暂不支持当前 DSH'), { code:'DSH_INCOMPATIBLE' });
+  }
 }
 
-async function enabled(dir, name, from) {
+async function enabled(dir, name, from, report) {
   const manifest = await json(join(dir, 'package.json'));
   if (!manifest.dsh?.profile?.bundles?.includes(name)) return;
-  try { if (await json(join(dir, name + '.auto-update.json')) !== true) return; }
+  try {
+    if (await json(join(dir, name + '.auto-update.json')) !== true) {
+      report?.('disabled');
+      return;
+    }
+  }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const pkg = await installed(dir, name);
   if (pkg.name !== name || pkg.version !== from) return;
   return manifest.dependencies?.[name];
 }
 
-export async function check({dir, runtimeVersion}, {name, from, repo}, queries, get = request) {
-  const source = await enabled(dir, name, from);
-  if (!source || !stable.test(from)) return;
+export async function check({dir, runtimeVersion}, {name, from, repo, report}, queries, get = request) {
+  const source = await enabled(dir, name, from, report);
+  if (!source) return;
+  if (!stable.test(from)) { report?.('unsupported'); return; }
   const local = source.startsWith('file:') ? resolve(dir, source.slice(5)) : undefined;
   const current = name + '-' + from + '.tgz';
   const root = 'https://github.com/kun111-web/' + repo + '/releases/download/';
-  if (local ? basename(local) !== current : !repo || source !== root + name + '-v' + from + '/' + current) return;
+  if (local ? basename(local) !== current : !repo || source !== root + name + '-v' + from + '/' + current) {
+    report?.('unsupported');
+    return;
+  }
   const plan = { name, from, source, host: runtimeVersion };
   if (!repo) {
     // Local-only distribution. Never consult a network registry.
@@ -94,7 +105,8 @@ export async function check({dir, runtimeVersion}, {name, from, repo}, queries, 
       const candidate = file.slice(name.length + 1, -4);
       if (newer(candidate, version)) version = candidate;
     }
-    if (version === from) return;
+    if (version === from) { report?.('checked', from); return; }
+    report?.('verifying', version);
     const file = name + '-' + version + '.tgz';
     Object.assign(plan, { version, hash: checksum(sums, file), file: join(dirname(local), file) });
     await verify(plan.file, plan, runtimeVersion);
@@ -102,9 +114,15 @@ export async function check({dir, runtimeVersion}, {name, from, repo}, queries, 
   }
   if (!queries.has(repo)) queries.set(repo, get('https://api.github.com/repos/kun111-web/' + repo +
     '/releases?per_page=100', 15000).then(response => response.json()));
-  const next = latest(await queries.get(repo), name, from);
-  if (!next) return;
+  const releases = await queries.get(repo);
+  const next = latest(releases, name, from);
+  if (!next) {
+    const listed = releases.some(r => !r.draft && !r.prerelease && r.tag_name === name + '-v' + from);
+    report?.(listed ? 'checked' : 'unlisted', from);
+    return;
+  }
   const {version, release} = next;
+  report?.('downloading', version);
   const file = name + '-' + version + '.tgz';
   function asset(filename) {
     const url = root + release.tag_name + '/' + filename;
@@ -135,6 +153,7 @@ export async function check({dir, runtimeVersion}, {name, from, repo}, queries, 
       }
     }, createWriteStream(temp, {flags:'wx'}));
     if (size !== tgz.size) throw Error('下载不完整');
+    report?.('verifying', version);
     await verify(temp, plan, runtimeVersion);
     await rename(temp, plan.file);
     return plan;
@@ -225,27 +244,71 @@ if (import.meta.main && process.argv[2] === '--apply-after-exit') {
 export function startCheck(profile, spec, state, onExit, get) {
   if (state.seen.has(spec.name)) return;
   state.seen.add(spec.name);
-  return check(profile, spec, state.queries, get).then(async plan => {
+  let result = 'skipped';
+  let target = spec.from;
+  const report = (phase, version) => {
+    result = phase;
+    if (version) target = version;
+    spec.report?.(phase, target);
+  };
+  return check(profile, {...spec, report}, state.queries, get).then(async plan => {
     if (plan) {
       if (!state.plans.length) onExit(state.plans);
       state.plans.push(plan);
+      report('pending', plan.version);
     }
-    await status(profile.dir, spec.name, plan ? 'pending' : 'checked', plan?.version ?? spec.from);
-  }).catch(error => status(profile.dir, spec.name, 'skipped', spec.from, error.message));
+    if (result === 'skipped') report('skipped');
+    return status(profile.dir, spec.name, result, target);
+  }, error => {
+    report(error.code === 'DSH_INCOMPATIBLE' ? 'incompatible' : 'skipped');
+    return status(profile.dir, spec.name, result, target, error.message);
+  });
+}
+
+// The badge only reads this launch's public state. Never expose paths, URLs or diagnostics.
+export function statusHandler(read) {
+  return (req, res) => {
+    const loopback = ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket?.remoteAddress);
+    if (req.method !== 'GET' || !loopback || req.headers['x-dsh-update-status'] !== '1' ||
+        !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.host ?? '') ||
+        (req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) ||
+        !['same-origin','none',undefined].includes(req.headers['sec-fetch-site'])) {
+      res.writeHead(403);
+      return res.end();
+    }
+    const {state, version, time} = read();
+    res.writeHead(200, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+    res.end(JSON.stringify({state, version, time}));
+  };
 }
 
 export function registerStartupUpdate(ctx, name, from, repo) {
   const p = ctx?.get?.('profileContext');
+  const state = globalThis[key] ??= { seen:new Set(), queries:new Map(), plans:[] };
+  const views = state.views ??= new Map();
+  let previous;
+  const report = (phase, version) => {
+    if (phase === 'checked' && previous?.state === 'installed' && previous.version === from) phase = 'updated';
+    views.set(name, {state:phase, version, time:Date.now()});
+  };
+  if (ctx?.webServer?.register) {
+    ctx.effect(() => ctx.webServer.register({
+      kind:'exact', path:'/api/' + name + '/update-status',
+      handler: statusHandler(() => views.get(name) ?? {state:'inactive'})
+    }), name + ': update status');
+  }
   if (process.platform !== 'win32' || p?.name !== 'desktop' || !p.startedBundles?.includes(name) ||
       !p.installAnchor || !p.runtimeVersion || !p.home || !p.dir ||
       resolve(p.dir) !== resolve(p.home, 'profiles', 'desktop')) return;
   const host = join(dirname(dirname(p.installAnchor)), 'dsh-desktop-host', 'lib', 'index.js');
   if (!process.argv[1] || resolve(process.argv[1]).toLowerCase() !== host.toLowerCase()) return;
   const profile = {dir:p.dir, installAnchor:p.installAnchor, runtimeVersion:p.runtimeVersion};
-  const state = globalThis[key] ??= { seen:new Set(), queries:new Map(), plans:[] };
+  if (state.seen.has(name)) return;
+  report('checking', from);
   // Share the release index across bundles, even if Cordis reloads a plugin.
-  const timer = setTimeout(() => {
-    startCheck(profile, {name, from, repo}, state, plans => {
+  const timer = setTimeout(async () => {
+    previous = await json(join(cache(profile.dir), name + '.json')).catch(() => undefined);
+    startCheck(profile, {name, from, repo, report}, state, plans => {
       process.once('exit', code => {
         if (code === 0 && plans.length) handoff(profile, plans);
       });

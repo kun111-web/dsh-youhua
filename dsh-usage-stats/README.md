@@ -1,4 +1,4 @@
-# DSH 使用统计 1.4.0
+# DSH 使用统计 1.4.1
 
 项目实现与维护说明见 [项目说明.md](项目说明.md)，工作区导航见 [总说明](../README.md)。
 
@@ -21,11 +21,13 @@
 
 支持 **DeepSeek Harness Desktop 0.2.2-rc.1、rc.2、rc.3、rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.4、0.3.0-rc.5、0.4.0-rc.1 和 0.4.0-rc.2**。
 
-从 [GitHub Release 1.4.0](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-usage-stats-local-v1.4.0) 下载 `dsh-usage-stats-local-1.4.0.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。手动升级时使用新版 Release 附件，重启 DSH 后核对版本。
+从 [GitHub Release 1.4.1](https://github.com/kun111-web/dsh-youhua/releases/tag/dsh-usage-stats-local-v1.4.1) 下载 `dsh-usage-stats-local-1.4.1.tgz`。在 DSH 的「插件 → 添加插件」顶部填写完整文件路径或该附件的下载地址。手动升级时使用新版 Release 附件，重启 DSH 后核对版本。
 
 使用统计只保留最新版 Release。新版发布并通过公开下载和 SHA-256 校验后，删除本插件的旧 Release，保留历史 Git 标签。具体步骤见 [公开发布规则](https://github.com/kun111-web/dsh-youhua/blob/main/AGENTS.md#公开发布)。
 
 ## 启动时自动更新
+
+在「插件 → 已安装」中打开已启用的插件，标题旁会显示本次检查结果。发现新版时显示版本号和下载或校验进度。看到「退出后安装」后，从托盘完全退出 DSH，下次启动即可使用新版。打开详情页不会触发额外检查。
 
 Windows 桌面端每次启动后在后台检查一次，运行期间不轮询。只下载 GitHub Releases 中本插件的更高正式版本。检查安装包名称、版本、SHA-256 和 DSH 兼容声明后，等待从托盘完全退出，再通过 DSH 自带的 CLI 安装。下次启动时加载新版。网络不可用、校验失败或版本不兼容时跳过本次更新。
 
@@ -44,7 +46,7 @@ Windows 桌面端每次启动后在后台检查一次，运行期间不轮询。
 或使用桌面版自带命令直接安装已构建的包：
 
 ```powershell
-& 'D:\deepseek\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add 'F:\dsh-youhua\dsh-usage-stats\dist\dsh-usage-stats-local-1.4.0.tgz'
+& 'D:\deepseek\resources\runtime\cli\bin\dsh.cmd' plugin --profile desktop add 'F:\dsh-youhua\dsh-usage-stats\dist\dsh-usage-stats-local-1.4.1.tgz'
 ```
 
 然后完全退出并重新打开 DSH，在设置左侧点击「使用统计」。此插件不修改主程序 app.asar。
